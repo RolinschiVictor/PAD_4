@@ -12,8 +12,12 @@ export LAB4_CORS_ORIGIN="https://${owner,,}.github.io"
 export API_DOMAIN="http://:8088"
 export COMPOSE_PARALLEL_LIMIT="${COMPOSE_PARALLEL_LIMIT:-2}"
 compose=(docker compose -f docker-compose.yml -f compose.cloud.yml -f compose.codespaces.yml)
+infrastructure=(
+  mongo1-primary mongo1-secondary mongo2-primary mongo2-secondary
+  mongo3-primary mongo3-secondary redis
+)
 
-"${compose[@]}" up -d --wait +  mongo1-primary mongo1-secondary mongo2-primary mongo2-secondary +  mongo3-primary mongo3-secondary redis
+"${compose[@]}" up -d --wait "${infrastructure[@]}"
 bash scripts/init-shards.sh
 "${compose[@]}" up -d --build
 
