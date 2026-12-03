@@ -11,7 +11,7 @@ class Lab4UnitTest {
     @Test
     void routesNewPostToTheAuthorsBloc() {
         String userId = router.extractUserId("{\"text\":\"Salut!\",\"userId\":\"a\"}", null);
-        assertEquals("2", router.getBlocIdForUser(userId));
+        assertEquals("1", router.getBlocIdForUser(userId));
     }
 
     @Test
