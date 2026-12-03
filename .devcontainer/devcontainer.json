@@ -2,7 +2,8 @@
   "name": "PAD Lab 4",
   "image": "mcr.microsoft.com/devcontainers/base:noble",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {},
+    "ghcr.io/devcontainers/features/sshd:1": {}
   },
   "forwardPorts": [8088],
   "portsAttributes": {
