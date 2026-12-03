@@ -18,6 +18,11 @@ public class FormatAdapter {
         if (json == null || json.length == 0) return json;
         try {
             JsonNode node = jsonMapper.readTree(json);
+            if (node.isArray()) {
+                var items = jsonMapper.createObjectNode();
+                items.set("item", node);
+                return xmlMapper.writer().withRootName("items").writeValueAsBytes(items);
+            }
             return xmlMapper.writeValueAsBytes(node);
         } catch (Exception e) {
             log.warn("JSON→XML conversion failed: {}", e.getMessage());

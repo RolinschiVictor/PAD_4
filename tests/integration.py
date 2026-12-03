@@ -15,6 +15,7 @@ import time
 import unittest
 from urllib.parse import urlencode
 from uuid import uuid4
+from xml.etree import ElementTree
 
 from bson import ObjectId
 from pymongo import MongoClient
@@ -126,8 +127,16 @@ class WorkflowTests(unittest.TestCase):
         status, feed, _ = self.api("GET", path)
         self.assertEqual(200, status, feed)
         self.assertEqual([second["id"]], [post["id"] for post in feed])
+        xml_headers = {"Accept": "application/xml"}
+        status, feed, headers = self.api("GET", path, headers=xml_headers)
+        self.assertEqual(200, status, feed)
+        self.assertEqual("application/xml", headers["content-type"].split(";")[0])
+        self.assertEqual(second["id"], ElementTree.fromstring(feed).findtext("item/id"))
         path = "/api/posts?" + urlencode({"page": 2, "size": 1, "userId": author})
         self.assertEqual((200, []), self.api("GET", path)[:2])
+        status, feed, _ = self.api("GET", path, headers=xml_headers)
+        self.assertEqual(200, status, feed)
+        self.assertEqual([], ElementTree.fromstring(feed).findall("item"))
 
     def test_reads_a_post_by_id_and_returns_404_for_a_missing_id(self):
         post = self.fixture("b", "Postare pe blocul trei")

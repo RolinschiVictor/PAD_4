@@ -149,7 +149,14 @@ async function showPost(id) {
   try {
     const post = await api('/api/posts/' + encodeURIComponent(id), { signal: request.signal });
     if (request.signal.aborted) return;
-    content.append(renderPost(post, false));
+    const identifiers = document.createElement('dl');
+    identifiers.className = 'post-identifiers';
+    for (const [label, value] of [['ID postare', post.id], ['ID autor', post.userId]]) {
+      const description = document.createElement('dd');
+      description.append(element('code', value));
+      identifiers.append(element('dt', label), description);
+    }
+    content.append(renderPost(post, false), identifiers);
     feedback('detail-status');
   } catch (error) {
     if (!request.signal.aborted) feedback('detail-status', errorMessage(error), true);

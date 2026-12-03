@@ -56,6 +56,9 @@ dialog { color: inherit; width: min(36rem, calc(100% - 2rem)); max-height: 85vh;
 dialog::backdrop { background: #14281f79; }
 dialog form { float: right; margin-left: .5rem; }
 dialog article { margin-top: 1rem; }
+.post-identifiers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem 1rem; }
+.post-identifiers dt { font-weight: 600; }
+.post-identifiers dd { margin: 0; overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 700px) {
   .layout { grid-template-columns: 1fr; }

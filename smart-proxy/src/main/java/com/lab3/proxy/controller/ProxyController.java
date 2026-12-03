@@ -226,7 +226,7 @@ public class ProxyController {
         HttpHeaders responseHeaders = new HttpHeaders();
         responseHeaders.set("X-Cache", cacheStatus);
         responseHeaders.set("X-Response-Time-Ms", String.valueOf(latencyMs));
-        responseHeaders.setContentType(wantsXml ? MediaType.APPLICATION_XML : MediaType.APPLICATION_JSON);
+        responseHeaders.setContentType(formatAdapter.isXml(finalBody) ? MediaType.APPLICATION_XML : MediaType.APPLICATION_JSON);
         return ResponseEntity.status(statusCode).headers(responseHeaders).body(finalBody);
     }
 }
