@@ -1,6 +1,6 @@
 # PAD Lab 4 — Jurnal de postări
 
-Lab 4 continuă sistemul distribuit din Lab 3. În interfața **Jurnal**, creezi sau alegi un autor, publici un mesaj, îl filtrezi după autor și deschizi detaliile pentru a-l reciti prin API.
+Lab 4 continuă sistemul distribuit din Lab 3. În interfața **Jurnal**, creezi sau alegi un autor, publici un mesaj, îl filtrezi după autor, îl poți aprecia și îi poți deschide detaliile.
 
 [Codul și documentația de la finalul Lab 3](https://github.com/Dxrin9/laboratoare_PAD_3/tree/fce4a6d05e3e0df11805dead9efa93d399c553e6)
 
@@ -60,7 +60,7 @@ Scriptul pornește Discovery, Smart Proxy și trei instanțe DW reale. Foloseșt
 2. Respinge un autor fără e-mail cu HTTP 400 și verifică absența documentului.
 3. Trimite o postare prin Smart Proxy, confirmă instanțele în Discovery, scrierea în blocul așteptat și intrarea din changelog prin API-ul DW.
 4. Filtrează și paginează feed-ul pentru doi autori din același bloc, cu un ID URL-encodat.
-5. Citește o postare prin ID de pe alt bloc și verifică HTTP 404 pentru un ID inexistent.
+5. Citește și apreciază o postare de pe alt bloc, verifică numărul de aprecieri în API și în MongoDB și confirmă HTTP 404 la citirea unui ID inexistent.
 
 Dacă ai executabilele native MongoDB 7 și Redis 7, poți înlocui containerele temporare cu `python tests/integration.py --mongod /cale/mongod --redis-server /cale/redis-server`. Această variantă pornește instanțe noi pe loopback. Poți seta executabilul JDK explicit cu `--java`.
 

@@ -7,6 +7,10 @@
 		method GET OPTIONS
 		path_regexp ^/api/posts/[a-f0-9]{24}$
 	}
+	@post_like {
+		method PATCH OPTIONS
+		path_regexp ^/api/posts/[a-f0-9]{24}/like$
+	}
 	@health {
 		method GET
 		path /health
@@ -19,6 +23,12 @@
 		reverse_proxy smart-proxy:8080
 	}
 	handle @post {
+		reverse_proxy smart-proxy:8080
+	}
+	handle @post_like {
+		request_body {
+			max_size 1KB
+		}
 		reverse_proxy smart-proxy:8080
 	}
 	handle @health {

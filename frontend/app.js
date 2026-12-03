@@ -7,6 +7,8 @@ const publish = byId('publish');
 const posts = byId('posts');
 const dialog = byId('post-detail');
 const names = new Map();
+const likedPosts = new Set();
+const likeRequests = new Map();
 const dateFormat = new Intl.DateTimeFormat('ro-RO', { dateStyle: 'medium', timeStyle: 'short' });
 let feedRequest;
 let detailRequest;
@@ -93,6 +95,77 @@ function element(tag, text, className) {
   return node;
 }
 
+function hasLikedPost(id) {
+  if (likedPosts.has(id)) return true;
+  try {
+    return localStorage.getItem(`pad4:liked:${id}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+async function likePost(post) {
+  const path = '/api/posts/' + encodeURIComponent(post.id);
+  const params = new URLSearchParams({ userId: post.userId });
+  try {
+    await api(`${path}/like?${params}`, { method: 'PATCH' });
+    likedPosts.add(post.id);
+    try {
+      localStorage.setItem(`pad4:liked:${post.id}`, '1');
+    } catch {
+      // The current page still remembers the like when browser storage is unavailable.
+    }
+    return await api(path);
+  } finally {
+    likeRequests.delete(post.id);
+  }
+}
+
+function renderLike(post, count) {
+  const button = element('button', 'Apreciază', 'secondary');
+  button.type = 'button';
+  const status = element('p', '', 'feedback');
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+
+  function updateButton() {
+    const liked = hasLikedPost(post.id);
+    const pending = likeRequests.has(post.id);
+    button.disabled = pending || liked;
+    button.textContent = pending ? 'Se salvează…' : liked ? 'Apreciat' : 'Apreciază';
+  }
+
+  async function showResult(request) {
+    status.hidden = true;
+    updateButton();
+    try {
+      const updated = await request;
+      count.textContent = `${updated.likesCount} aprecieri`;
+    } catch (error) {
+      const liked = hasLikedPost(post.id);
+      status.textContent = liked
+        ? 'Aprecierea a fost trimisă. Reîncarcă lista pentru numărul actual.'
+        : errorMessage(error);
+      status.toggleAttribute('data-error', !liked);
+      status.hidden = false;
+    } finally {
+      updateButton();
+    }
+  }
+
+  button.addEventListener('click', () => {
+    if (hasLikedPost(post.id) || likeRequests.has(post.id)) return;
+    const request = likePost(post);
+    likeRequests.set(post.id, request);
+    void showResult(request);
+  });
+  const pending = likeRequests.get(post.id);
+  if (pending) void showResult(pending);
+  else updateButton();
+
+  return { button, status };
+}
+
 function renderPost(post, showDetails = true) {
   const article = document.createElement('article');
   const header = element('div', '', 'post-header');
@@ -105,15 +178,21 @@ function renderPost(post, showDetails = true) {
     header.append(time);
   }
   const footer = element('div', '', 'post-footer');
-  footer.append(element('span', `${post.likesCount ?? 0} aprecieri`));
-  if (showDetails) {
-    const button = element('button', 'Detalii', 'secondary');
-    button.type = 'button';
-    button.setAttribute('aria-label', `Detalii pentru postarea lui ${author}`);
-    button.addEventListener('click', () => showPost(post.id));
-    footer.append(button);
-  }
+  const count = element('span', `${post.likesCount ?? 0} aprecieri`);
+  count.setAttribute('aria-live', 'polite');
+  footer.append(count);
   article.append(header, element('p', post.text ?? '', 'post-text'), footer);
+  if (showDetails) {
+    const { button, status } = renderLike(post, count);
+    const details = element('button', 'Detalii', 'secondary');
+    details.type = 'button';
+    details.setAttribute('aria-label', `Detalii pentru postarea lui ${author}`);
+    details.addEventListener('click', () => showPost(post.id));
+    const actions = element('div', '', 'post-actions');
+    actions.append(button, details);
+    footer.append(actions);
+    article.append(status);
+  }
   return article;
 }
 

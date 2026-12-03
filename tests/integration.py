@@ -138,11 +138,24 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(200, status, feed)
         self.assertEqual([], ElementTree.fromstring(feed).findall("item"))
 
-    def test_reads_a_post_by_id_and_returns_404_for_a_missing_id(self):
+    def test_reads_and_likes_a_post_by_id_and_checks_for_missing_posts(self):
         post = self.fixture("b", "Postare pe blocul trei")
-        status, read_post, _ = self.api("GET", f"/api/posts/{post['id']}")
+        path = f"/api/posts/{post['id']}"
+        status, read_post, _ = self.api("GET", path)
         self.assertEqual(200, status)
         self.assertEqual(mongo_precision(post), mongo_precision(read_post))
+        like_path = path + "/like?" + urlencode({"userId": post["userId"]})
+        status, _, headers = self.api("OPTIONS", like_path, headers={
+            "Origin": ORIGIN, "Access-Control-Request-Method": "PATCH",
+        })
+        self.assertEqual(200, status)
+        self.assertEqual(ORIGIN, headers.get("access-control-allow-origin"))
+        self.assertEqual((204, None), self.api("PATCH", like_path, headers={"Origin": ORIGIN})[:2])
+        status, updated, _ = self.api("GET", path)
+        self.assertEqual(200, status)
+        self.assertEqual(1, updated["likesCount"])
+        stored = self.databases[2].posts.find_one({"_id": ObjectId(post["id"])})
+        self.assertEqual(1, stored["likesCount"])
         self.assertEqual(404, self.api("GET", "/api/posts/000000000000000000000000")[0])
 
 
