@@ -79,7 +79,10 @@ Au trecut cele 5 unitare Lab 4, cele 14 cazuri moștenite și cele 5 integrări 
 
 Pentru a demonstra blocarea, schimbă temporar în PR rezultatul așteptat din `routesNewPostToTheAuthorsBloc` de la `"2"` la `"1"`. O rulare locală cu această modificare a afișat **FAIL** pentru metoda respectivă și a ieșit cu codul 1. În Actions, jobul de build trebuie să apară **Skipped**. Deploy-ul este omis pe PR. Repară aserțiunea în același PR, urmărește cele două suite și build-ul, apoi verifică deploy-ul după merge.
 
-**Verificare publică la 3 decembrie 2026.** [Depozitul sursă](https://github.com/Dxrin9/laboratoare_PAD_3) a fost accesibil cu ramura implicită `main`. [Lista Actions](https://github.com/Dxrin9/laboratoare_PAD_3/actions) nu avea rulări, iar [adresa Pages a proiectului](https://dxrin9.github.io/laboratoare_PAD_3/) a răspuns cu 404. Publicarea cere un cont cu acces de scriere la repo și la setările Pages. Nu există încă linkuri către rulări sau deploy-uri reale pentru Lab 4.
+### Rulări GitHub Actions verificate
+
+- PR-ul Lab 4 a trecut cele cinci teste unitare, cele cinci teste de integrare și build-ul. [Rularea PR-ului Lab 4](https://github.com/RolinschiVictor/PAD_4/actions/runs/47168518309)
+- PR-ul de demonstrație a eșuat la testele unitare. Integrarea a trecut, iar build-ul și deploy-ul au fost omise. Aserțiunea modificată a rămas în branch-ul de demonstrație. [Rularea cu test eșuat](https://github.com/RolinschiVictor/PAD_4/actions/runs/47168854837)
 
 ## Bonus cloud
 
