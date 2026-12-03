@@ -83,13 +83,14 @@ Pentru a demonstra blocarea, schimbă temporar în PR rezultatul așteptat din `
 
 - PR-ul Lab 4 a trecut cele cinci teste unitare, cele cinci teste de integrare și build-ul. [Rularea PR-ului Lab 4](https://github.com/RolinschiVictor/PAD_4/actions/runs/47168518309)
 - PR-ul de demonstrație a eșuat la testele unitare. Integrarea a trecut, iar build-ul și deploy-ul au fost omise. Aserțiunea modificată a rămas în branch-ul de demonstrație. [Rularea cu test eșuat](https://github.com/RolinschiVictor/PAD_4/actions/runs/47168854837)
+- Pe `main`, cele două suite au trecut, build-ul a început după ele și deploy-ul GitHub Pages a reușit. [Rularea care a publicat Jurnalul](https://github.com/RolinschiVictor/PAD_4/actions/runs/47171164145)
 
 ## Bonus cloud
 
 `compose.cloud.yml` suprapune configurația Lab 3 pentru o VM Linux cu Docker Compose v2.24.4 sau mai nou. Refolosește Dockerfile-urile Smart Proxy, Discovery, DW și Sync, cele trei replica set-uri MongoDB 7 și Redis 7. Caddy obține certificatul TLS pentru domeniul API și publică numai rutele folosite de Jurnal și `/health`. MongoDB, Redis, DW, Discovery, Sync și rutele administrative rămân în rețeaua privată Compose.
 
 1. Alocă o VM cu Docker și configurează DNS pentru domeniul API către IP-ul public. Deschide TCP 80/443 pentru Caddy și păstrează accesul administrativ SSH restricționat. Copiază proiectul pe VM.
-2. Pe server, setează în `.env` `API_DOMAIN=api.exemplu.md` și `LAB4_CORS_ORIGIN=https://dxrin9.github.io`. Pentru alt proprietar, folosește originea Pages din repository-ul respectiv. Configurația implicită folosește replica set-urile Lab 3 în rețeaua privată Compose, cu date de laborator. Pentru replica set-uri cu autentificare deja configurată, poți furniza URI-urile în `MONGO_URI_SHARD_1`, `MONGO_URI_SHARD_2` și `MONGO_URI_SHARD_3` pe server. Păstrează și eventualele tokenuri în mediile private ale serviciilor. Build-ul static primește doar `API_BASE_URL`.
+2. Pe server, setează în `.env` `API_DOMAIN=api.exemplu.md` și `LAB4_CORS_ORIGIN=https://rolinschivictor.github.io`. Pentru alt proprietar, folosește originea Pages din repository-ul respectiv. Configurația implicită folosește replica set-urile Lab 3 în rețeaua privată Compose, cu date de laborator. Pentru replica set-uri cu autentificare deja configurată, poți furniza URI-urile în `MONGO_URI_SHARD_1`, `MONGO_URI_SHARD_2` și `MONGO_URI_SHARD_3` pe server. Păstrează și eventualele tokenuri în mediile private ale serviciilor. Build-ul static primește doar `API_BASE_URL`.
 3. Pornește infrastructura, inițializează replica set-urile o singură dată și pornește serviciile.
 
 ```bash
@@ -106,7 +107,7 @@ Verifică API-ul și preflight-ul înainte de publicare, folosind domeniul atrib
 ```bash
 curl --fail https://api.exemplu.md/health
 curl --fail -i -X OPTIONS https://api.exemplu.md/api/posts \
-  -H 'Origin: https://dxrin9.github.io' \
+  -H 'Origin: https://rolinschivictor.github.io' \
   -H 'Access-Control-Request-Method: POST' \
   -H 'Access-Control-Request-Headers: content-type'
 ```
@@ -121,7 +122,7 @@ for shard in 1 2 3; do
 done
 ```
 
-Un singur bloc trebuie să returneze documentul cu textul și ID-ul autorului afișate în frontend. Configurațiile Compose și Caddy au fost validate local. Migrarea cloud și fluxul public rămân de executat pe o VM cu domeniu și acces de deploy.
+Un singur bloc trebuie să returneze documentul cu textul și ID-ul autorului afișate în frontend. Configurațiile Compose și Caddy pentru o VM cu domeniu propriu au fost validate local. Demo-ul public verificat folosește GitHub Codespaces.
 
 ### Demo în GitHub Codespaces fără card
 
@@ -137,7 +138,13 @@ Această variantă rulează aceleași servicii în cloud și folosește adresa H
 3. După mesajul **API pregătit**, în tabul **Ports** dă clic dreapta pe portul **8088**, apoi selectează **Port Visibility → Public**. Copiază adresa HTTPS din **Forwarded Address** și adaugă `/health` ca să testezi dintr-o fereastră privată a browserului. Răspunsul așteptat conține `"healthyBackends":6`. Caddy publică doar rutele de demo și health. MongoDB, Redis și celelalte porturi rămân în rețeaua Compose. [Porturi publice în Codespaces](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace)
 4. În setările repo-ului GitHub, selectează **GitHub Actions** ca sursă pentru Pages și setează variabila `API_BASE_URL` la adresa copiată, fără `/health`. Un push pe ramura implicită va publica frontendul după teste și build. Deschide pagina și verifică o postare cât timp Codespace-ul este pornit.
 
-Configurația a fost validată local. Prin Caddy, citirea feed-ului și preflight-ul CORS au răspuns cu HTTP 200, iar ruta de administrare a răspuns cu HTTP 404. Adresa publică va putea fi verificată după pornirea unui Codespace din repo-ul GitHub.
+### Verificarea fluxului public
+
+Pe 3 decembrie 2026, în Codespace-ul **PAD Lab 4** rulau Smart Proxy, Discovery, Sync, șase instanțe Data Warehouse, Redis și trei replica set-uri MongoDB. Caddy publica API-ul prin portul HTTPS oferit de GitHub. API-ul a raportat șase instanțe DW și a acceptat preflight-ul CORS de la GitHub Pages. [Jurnalul public](https://rolinschivictor.github.io/PAD_4/) · [Starea API-ului](https://pad-lab-4-g4rgxw6pjjgpfw69p-8088.app.github.dev/health)
+
+Am creat un autor fictiv, am publicat o postare din pagina publică și am deschis detaliile ei. Documentul cu ID-ul `6b11b1d80e207259ef3b9661` era prezent într-un singur bloc MongoDB. Clientul MCP a listat 69 de tool-uri, a citit aceeași postare prin API cu HTTP 200 și a respins apelul de creare fără `userId`. [Postarea de probă din API](https://pad-lab-4-g4rgxw6pjjgpfw69p-8088.app.github.dev/api/posts/6b11b1d80e207259ef3b9661)
+
+Înainte de prezentare, deschide Codespace-ul **PAD Lab 4**. Dacă este oprit, pornește-l din nou. Dacă API-ul rămâne indisponibil după reluare, rulează `bash scripts/start-codespaces.sh RolinschiVictor` și verifică `/health`. [Deschide Codespace-ul](https://pad-lab-4-g4rgxw6pjjgpfw69p.github.dev)
 
 ## Bonus MCP
 
