@@ -29,6 +29,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -113,7 +114,9 @@ public class ProxyController {
         }
 
         // 5. SHARDING: calculează target backend pe baza userId
-        String userId = shardRouter.extractUserId(new String(jsonBody), request.getQueryString());
+        String query = request.getQueryString();
+        String forwardPath = query == null ? path : path + "?" + query;
+        String userId = shardRouter.extractUserId(new String(jsonBody, StandardCharsets.UTF_8), query);
         String targetBackendId = null;
 
         // GET /api/users → broadcast la toate blocurile
@@ -131,13 +134,13 @@ public class ProxyController {
         if (isXmlRequest) {
             // XML → bypass la coadă (direct)
             List<DwInstance> instances = discoveryClient.getHealthyInstances();
-            response = forwardingService.forwardWithResilience(method, path, jsonBody, headers, instances,
+            response = forwardingService.forwardWithResilience(method, forwardPath, jsonBody, headers, instances,
                     IDEMPOTENT_METHODS.contains(method), targetBackendId);
         } else {
             // Normal → prin coadă
             Priority priority = Priority.fromHeader(request.getHeader("X-Priority"));
             if ("POST".equalsIgnoreCase(method)) priority = Priority.HIGH;
-            PrioritizedRequest pr = new PrioritizedRequest(method, path, jsonBody, headers, priority);
+            PrioritizedRequest pr = new PrioritizedRequest(method, forwardPath, jsonBody, headers, priority);
             pr.setTargetBackendId(targetBackendId);  // ← adaugă asta
             queueService.enqueue(pr);
 

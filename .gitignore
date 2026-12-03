@@ -23,3 +23,9 @@ volumes/
 
 # Env
 .env.local
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+frontend/dist/

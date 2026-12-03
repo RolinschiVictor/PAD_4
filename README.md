@@ -1,529 +1,237 @@
-# Lab3 — Sistem Distribuit cu Cache, Load Balancing și Reziliență
+# PAD Lab 4 — Jurnal de postări
 
-Acest proiect implementează un sistem distribuit de tip microservicii, cu accent pe caching, load balancing, sharding și reziliență (circuit breaker, retry, rate limiting). Include un **Smart Proxy** (API Gateway), un **Data Warehouse** distribuit pe 3 blocuri (fiecare cu MongoDB Primary + Secondary), un **UI Dashboard** pentru monitorizare și o mini-aplicație tip Instagram pentru simularea utilizatorilor reali.
+Lab 4 continuă sistemul distribuit din Lab 3. În interfața **Jurnal**, creezi sau alegi un autor, publici un mesaj, îl filtrezi după autor și deschizi detaliile pentru a-l reciti prin API.
 
----
+[Codul și documentația de la finalul Lab 3](https://github.com/Dxrin9/laboratoare_PAD_3/tree/fce4a6d05e3e0df11805dead9efa93d399c553e6)
 
-## Cuprins
+## Arhitectură și pornire locală
 
-1. [Arhitectura sistemului](#1-arhitectura-sistemului)
-2. [Tehnologii folosite](#2-tehnologii-folosite)
-3. [Structura proiectului](#3-structura-proiectului)
-4. [Cum rulezi proiectul](#4-cum-rulezi-proiectul)
-5. [Endpoints API](#5-endpoints-api)
-6. [Caracteristici implementate](#6-caracteristici-implementate)
-7. [Demonstrații](#7-demonstrații)
-8. [Scripturi utile](#8-scripturi-utile)
-9. [Kubernetes (bonus)](#9-kubernetes-bonus)
-10. [Trade-off-uri și concluzii](#10-trade-off-uri-și-concluzii)
-11. [Autor](#11-autor)
-12. [Bibliografie](#12-bibliografie)
-
----
-
-## 1. Arhitectura sistemului
-
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│                         CLIENT / UI                             │
-│           (http://localhost:3000)  +  /instagram                │
-└────────────────────────────┬────────────────────────────────────┘
-                             │ HTTP (JSON/XML)
-                             ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                      SMART PROXY (:8080)                        │
-│  ┌────────────┐ ┌────────────┐ ┌────────────┐ ┌──────────────┐  │
-│  │ Rate       │ │ Cache      │ │ Priority   │ │ Metrics      │  │
-│  │ Limiter    │ │ (Redis)    │ │ Queue      │ │ (p50/p95/p99)│  │
-│  └────────────┘ └────────────┘ └────────────┘ └──────────────┘  │
-│  ┌────────────┐ ┌────────────┐ ┌────────────┐ ┌──────────────┐  │
-│  │ Circuit    │ │ Retry +    │ │ Shard      │ │ Format       │  │
-│  │ Breaker    │ │ Backoff    │ │ Router     │ │ Adapter      │  │
-│  └────────────┘ └────────────┘ └────────────┘ └──────────────┘  │
-└───────┬─────────────────┬─────────────────┬─────────────────────┘
-        │                 │                 │
-        ▼                 ▼                 ▼
-┌───────────────────┐ ┌───────────────────┐ ┌───────────────────┐
-│   BLOC #1         │ │   BLOC #2         │ │   BLOC #3         │
-│  dw-1 (primary)   │ │  dw-3 (primary)   │ │  dw-5 (primary)   │
-│  dw-2 (secondary) │ │  dw-4 (secondary) │ │  dw-6 (secondary) │
-│  mongo1 (RS)      │ │  mongo2 (RS)      │ │  mongo3 (RS)      │
-└───────────────────┘ └───────────────────┘ └───────────────────┘
-
-┌───────────────────┐ ┌──────────────────────┐ ┌─────────────────┐
-│ DISCOVERY (:8761) │ │ SYNC SERVICE (:8090) │ │ REDIS (:6379)   │
-└───────────────────┘ └──────────────────────┘ └─────────────────┘
-```
-
-### Fluxul unui request
-
-1. **Client** → trimite request HTTP la Smart Proxy (`:8080`).
-2. **Proxy** → verifică cache-ul (Redis). Dacă e HIT, returnează instant.
-3. Dacă e MISS → calculează shard-ul (după `userId`) și trimite la blocul corespunzător.
-4. **DW** → scrie/citește în MongoDB-ul propriu (Primary pentru scriere, Secondary pentru citire).
-5. Răspunsul merge înapoi la client, trecând prin circuit breaker, retry și metrici.
-
----
-
-## 2. Tehnologii folosite
-
-| Componentă | Tehnologie | Versiune |
+| Componentă | Rol | Adresă locală |
 | --- | --- | --- |
-| Limbaj | Java | 17 |
-| Framework | Spring Boot | 3.2.12 |
-| Build | Maven | 3.9+ |
-| Baze de date | MongoDB | 7 |
-| Cache | Redis | 7 |
-| Containerizare | Docker + Docker Compose | 24.x / v2 |
-| Orchestrare | Kubernetes (Minikube) | opțional |
-| UI | HTML + CSS + JS vanilla | - |
-| XML/JSON | Jackson (JSON + XML) | - |
+| Frontend Lab 4 | HTML, CSS și JavaScript, build static pentru Pages | [Jurnal](http://localhost:4173/PAD_4/) |
+| Smart Proxy | API public, priorități, rutare și cache | [Health](http://localhost:8080/health) |
+| Discovery | Registru de instanțe DW | [Instanțe DW](http://localhost:8761/registry/services/dw) |
+| Data Warehouse | 6 instanțe Java/Spring Boot pe 3 blocuri | `http://localhost:8081` până la `:8086` |
+| MongoDB 7 | 3 replica set-uri, câte două noduri pentru fiecare bloc | acces din DW |
+| Redis 7 | Cache Smart Proxy | `localhost:6379` |
+| Sync | Citește jurnalul de modificări de la DW-1 | `http://localhost:8090` |
+| UI Lab 3 | Dashboard și simulatorul original | [Dashboard](http://localhost:3000/) |
 
----
-
-## 3. Structura proiectului
-
-```text
-lab3-distributed-system/
-├── common/                    # DTO-uri, adapter JSON/XML, utilitare
-│   ├── dto/
-│   │   ├── PostDto.java
-│   │   └── UserDto.java
-│   └── adapter/
-│       └── FormatAdapter.java
-│
-├── dw-service/                # Data Warehouse (API CRUD)
-│   ├── controller/
-│   │   ├── PostController.java
-│   │   ├── UserController.java
-│   │   ├── HealthController.java
-│   │   └── SyncController.java
-│   ├── service/
-│   │   ├── PostService.java
-│   │   ├── ChangelogService.java
-│   │   └── WebhookNotifier.java
-│   ├── repository/
-│   │   ├── PostRepository.java
-│   │   ├── UserRepository.java
-│   │   └── ChangelogRepository.java
-│   ├── model/
-│   │   ├── Post.java
-│   │   ├── User.java
-│   │   └── ChangelogEntry.java
-│   └── config/
-│       └── DiscoveryClient.java
-│
-├── smart-proxy/               # API Gateway (cache, LB, reziliență)
-│   ├── controller/
-│   │   ├── ProxyController.java
-│   │   ├── AdminController.java
-│   │   ├── MetricsController.java
-│   │   └── HealthController.java
-│   ├── cache/                 # Cache Redis
-│   ├── balancer/              # Round-Robin
-│   ├── resilience/            # Circuit Breaker, Retry, Rate Limiting
-│   ├── priority/              # Priority Queue (FIFO + Aging)
-│   ├── discovery/             # Service Discovery Client
-│   ├── shard/                 # Shard Router
-│   ├── forward/               # Forwarding Service
-│   ├── metrics/               # Metrici p50/p95/p99
-│   └── adapter/               # Format Adapter JSON/XML
-│
-├── discovery-service/         # Registru de servicii
-│   ├── controller/
-│   │   └── RegistryController.java
-│   ├── service/
-│   │   └── RegistryService.java
-│   └── model/
-│       └── ServiceInstance.java
-│
-├── sync-service/              # Pull/Push pentru sincronizare
-│   └── PullScheduler.java
-│
-├── ui/                        # Dashboard + Instagram
-│   ├── index.html             # Dashboard metrici
-│   ├── app.js
-│   ├── style.css
-│   ├── nginx.conf
-│   └── instagram/             # Mini-aplicație Instagram
-│       ├── index.html
-│       ├── app.js
-│       └── style.css
-│
-├── k8s/                       # Manifeste Kubernetes (opțional)
-│   ├── namespace.yaml
-│   ├── mongo-shard1.yaml
-│   ├── mongo-shard2.yaml
-│   ├── mongo-shard3.yaml
-│   ├── redis.yaml
-│   ├── discovery.yaml
-│   ├── dw.yaml
-│   ├── smart-proxy.yaml
-│   ├── sync-service.yaml
-│   └── ui.yaml
-│
-├── scripts/                   # Scripturi de management
-│   ├── init-shards.sh         # Inițializează replica set-uri
-│   ├── start.sh               # Pornește tot
-│   ├── stop.sh                # Oprește tot
-│   ├── reset.sh               # Reset complet
-│   ├── test.sh                # Teste rapide
-│   └── cleanup.sh             # Curățenie Docker
-│
-├── docker-compose.yml
-├── pom.xml
-└── README.md
-```
-
----
-
-## 4. Cum rulezi proiectul
-
-### Cerințe preliminare
-
-- Java 17 (JDK)
-- Maven 3.9+
-- Docker + Docker Compose
-- Git (opțional)
-
-### Pași
-
-**1. Clonează repository-ul**
+Pentru toate verificările ai nevoie de Java 17, Maven 3.9+, Docker cu Compose v2, Node.js 24 și Python 3.12. Comenzile de mai jos folosesc Bash sau Git Bash. Pentru PowerShell, setează variabilele cu `$env:NUME = "valoare"`.
 
 ```bash
-git clone https://github.com/<username>/lab3-distributed-system.git
-cd lab3-distributed-system
+docker compose up -d --wait mongo1-primary mongo1-secondary \
+  mongo2-primary mongo2-secondary mongo3-primary mongo3-secondary redis
+bash scripts/init-shards.sh
+docker compose up -d --build
+curl --fail http://localhost:8080/health
 ```
 
-**2. Build local (verifică compilarea)**
+Când `healthyBackends` este `6`, pornește interfața din alt terminal.
 
 ```bash
-mvn clean install -DskipTests
+API_BASE_URL=http://localhost:8080 npm --prefix frontend run build
+npm --prefix frontend run preview
 ```
 
-**3. Pornește infrastructura (MongoDB + Redis)**
+Deschide [Jurnal](http://localhost:4173/PAD_4/). Pentru alt nume de repo, setează `PAGES_BASE_PATH` înainte de preview. Dacă schimbi portul de preview, setează `LAB4_CORS_ORIGIN` la originea lui și recreează Smart Proxy. Originea include schema, gazda și portul, fără calea repository-ului.
+
+## Teste
+
+### 5 teste unitare
 
 ```bash
-docker compose up -d mongo1-primary mongo1-secondary \
-                     mongo2-primary mongo2-secondary \
-                     mongo3-primary mongo3-secondary redis
-sleep 20
+python tests/unit.py
 ```
 
-**4. Inițializează replica set-urile**
+Scriptul rulează `Lab4UnitTest` prin Maven și afișează fiecare rezultat Surefire. Cazurile acoperă selecția blocului după autor, prioritatea parametrului din query, decodificarea JSON, intrările invalide și valoarea-limită a hash-ului. Pentru suita Maven completă, inclusiv cele 14 cazuri moștenite, rulează `mvn test`.
+
+### 5 teste de integrare
 
 ```bash
-chmod +x scripts/init-shards.sh
-./scripts/init-shards.sh
+python -m pip install -r tests/requirements.txt
+mvn package -DskipTests
+python tests/integration.py
 ```
 
-Verifică rezultatul:
+Scriptul pornește Discovery, Smart Proxy și trei instanțe DW reale. Folosește MongoDB și Redis temporare, cu porturi alocate local și un proiect Compose unic la fiecare rulare. Cele trei baze de test au nume separate. Runnerul oprește procesele și containerele la final și afișează logurile serviciilor la eșec.
 
-```text
-Shard 1: PRIMARY, SECONDARY
-Shard 2: PRIMARY, SECONDARY
-Shard 3: PRIMARY, SECONDARY
-```
+1. Creează un autor, verifică originea CORS, invalidarea cache-ului și documentul MongoDB.
+2. Respinge un autor fără e-mail cu HTTP 400 și verifică absența documentului.
+3. Trimite o postare prin Smart Proxy, confirmă instanțele în Discovery, scrierea în blocul așteptat și intrarea din changelog prin API-ul DW.
+4. Filtrează și paginează feed-ul pentru doi autori din același bloc, cu un ID URL-encodat.
+5. Citește o postare prin ID de pe alt bloc și verifică HTTP 404 pentru un ID inexistent.
 
-**5. Pornește restul serviciilor**
+Dacă ai executabilele native MongoDB 7 și Redis 7, poți înlocui containerele temporare cu `python tests/integration.py --mongod /cale/mongod --redis-server /cale/redis-server`. Această variantă pornește instanțe noi pe loopback. Poți seta executabilul JDK explicit cu `--java`.
+
+### Verificare locală
+
+Au trecut cele 5 unitare Lab 4, cele 14 cazuri moștenite și cele 5 integrări cu MongoDB 7 și Redis 7 portabile. În Chrome s-a verificat build-ul la `/laboratoare_PAD_3/`, inclusiv fluxul autor → postare → detalii, documentul persistat în MongoDB, stările de încărcare, feed gol și mesajul HTTP 503 simulat. Clientul MCP a listat 69 de tool-uri, a citit feed-ul cu HTTP 200 și a respins apelul lipsit de `userId`.
+
+## GitHub Actions și Pages
+
+[Workflow PAD Lab 4](.github/workflows/lab4.yml) pornește cele două suite în paralel la pull request și la push pe ramura implicită. **Build frontend** depinde de ambele suite, iar **Deploy GitHub Pages** depinde de build și rulează doar la push pe ramura implicită. Build-ul verifică pagina, JavaScript-ul, configurația și CSS-ul sub `/<numele-repo-ului>/`. Build-ul de publicare cere un URL HTTPS. Workflow-ul a trecut validarea locală cu `actionlint`.
+
+1. Pornește API-ul public conform secțiunii cloud.
+2. În GitHub, deschide **Settings → Pages → Build and deployment** și selectează **GitHub Actions**.
+3. În **Settings → Secrets and variables → Actions → Variables**, setează `API_BASE_URL` la URL-ul HTTPS al Smart Proxy publicat prin Caddy. URL-ul este public și apare în build.
+4. Publică modificările pe o ramură, deschide un PR și fă merge în ramura implicită `main` după verificări. Deschide rularea de la push și folosește URL-ul afișat în environment-ul `github-pages`.
+
+Pentru a demonstra blocarea, schimbă temporar în PR rezultatul așteptat din `routesNewPostToTheAuthorsBloc` de la `"2"` la `"1"`. O rulare locală cu această modificare a afișat **FAIL** pentru metoda respectivă și a ieșit cu codul 1. În Actions, jobul de build trebuie să apară **Skipped**. Deploy-ul este omis pe PR. Repară aserțiunea în același PR, urmărește cele două suite și build-ul, apoi verifică deploy-ul după merge.
+
+### Rulări GitHub Actions verificate
+
+- PR-ul Lab 4 a trecut cele cinci teste unitare, cele cinci teste de integrare și build-ul. [Rularea PR-ului Lab 4](https://github.com/RolinschiVictor/PAD_4/actions/runs/47168518309)
+- PR-ul de demonstrație a eșuat la testele unitare. Integrarea a trecut, iar build-ul și deploy-ul au fost omise. Aserțiunea modificată a rămas în branch-ul de demonstrație. [Rularea cu test eșuat](https://github.com/RolinschiVictor/PAD_4/actions/runs/47168854837)
+
+## Bonus cloud
+
+`compose.cloud.yml` suprapune configurația Lab 3 pentru o VM Linux cu Docker Compose v2.24.4 sau mai nou. Refolosește Dockerfile-urile Smart Proxy, Discovery, DW și Sync, cele trei replica set-uri MongoDB 7 și Redis 7. Caddy obține certificatul TLS pentru domeniul API și publică numai rutele folosite de Jurnal și `/health`. MongoDB, Redis, DW, Discovery, Sync și rutele administrative rămân în rețeaua privată Compose.
+
+1. Alocă o VM cu Docker și configurează DNS pentru domeniul API către IP-ul public. Deschide TCP 80/443 pentru Caddy și păstrează accesul administrativ SSH restricționat. Copiază proiectul pe VM.
+2. Pe server, setează în `.env` `API_DOMAIN=api.exemplu.md` și `LAB4_CORS_ORIGIN=https://dxrin9.github.io`. Pentru alt proprietar, folosește originea Pages din repository-ul respectiv. Configurația implicită folosește replica set-urile Lab 3 în rețeaua privată Compose, cu date de laborator. Pentru replica set-uri cu autentificare deja configurată, poți furniza URI-urile în `MONGO_URI_SHARD_1`, `MONGO_URI_SHARD_2` și `MONGO_URI_SHARD_3` pe server. Păstrează și eventualele tokenuri în mediile private ale serviciilor. Build-ul static primește doar `API_BASE_URL`.
+3. Pornește infrastructura, inițializează replica set-urile o singură dată și pornește serviciile.
 
 ```bash
-docker compose up -d
-sleep 120
+compose=(docker compose -f docker-compose.yml -f compose.cloud.yml)
+"${compose[@]}" up -d --wait mongo1-primary mongo1-secondary \
+  mongo2-primary mongo2-secondary mongo3-primary mongo3-secondary redis
+bash scripts/init-shards.sh
+"${compose[@]}" up -d --build
+"${compose[@]}" ps
 ```
 
-**6. Verifică că totul e UP**
+Verifică API-ul și preflight-ul înainte de publicare, folosind domeniul atribuit VM-ului.
 
 ```bash
-# Toate containerele
-docker compose ps
-
-# Health proxy
-curl http://localhost:8080/health
-# → {"healthyBackends":6,"status":"UP"}
-
-# Discovery
-curl http://localhost:8761/registry/services/dw | python3 -c "import sys,json; print(f'{len(json.load(sys.stdin))} DW instances')"
-# → 6 DW instances
+curl --fail https://api.exemplu.md/health
+curl --fail -i -X OPTIONS https://api.exemplu.md/api/posts \
+  -H 'Origin: https://dxrin9.github.io' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type'
 ```
 
-**7. Accesează UI**
-
-- Dashboard: <http://localhost:3000>
-- Instagram: <http://localhost:3000/instagram>
-
----
-
-## 5. Endpoints API
-
-### CRUD Posts
-
-| Metodă | Endpoint | Descriere |
-| --- | --- | --- |
-| POST | `/api/posts` | Creează postare |
-| GET | `/api/posts/{id}` | Citește postare |
-| GET | `/api/posts?userId=X` | Listează postările unui user |
-| GET | `/api/posts` | Feed global (broadcast) |
-| PUT | `/api/posts/{id}` | Înlocuiește postare |
-| PATCH | `/api/posts/{id}/like` | Like (increment atomic) |
-| DELETE | `/api/posts/{id}` | Șterge postare |
-
-### CRUD Users
-
-| Metodă | Endpoint | Descriere |
-| --- | --- | --- |
-| POST | `/api/users` | Creează user |
-| GET | `/api/users` | Listează useri (broadcast) |
-| GET | `/api/users/{id}` | Citește user |
-
-### Admin și monitorizare
-
-| Metodă | Endpoint | Descriere |
-| --- | --- | --- |
-| GET | `/health` | Health check (proxy) |
-| GET | `/metrics` | Metrici p50/p95/p99 |
-| GET | `/cache/stats` | Cache hit ratio |
-| DELETE | `/cache/flush` | Golește cache-ul |
-| GET | `/circuit/status` | Stare circuite |
-| POST | `/admin/circuit/{id}/open` | Forțează circuit OPEN |
-| POST | `/admin/circuit/{id}/close` | Forțează circuit CLOSED |
-| GET | `/admin/backends` | Listă backend-uri |
-
-### Sync
-
-| Metodă | Endpoint | Descriere |
-| --- | --- | --- |
-| GET | `/sync/updates?since=X` | Modificări de la timestamp |
-| GET | `/sync/updates/posts?since=X` | Doar posts |
-| POST | `/sync/subscribe` | Abonare webhook (PUSH) |
-| DELETE | `/sync/subscribe` | Dezabonare |
-
----
-
-## 6. Caracteristici implementate
-
-### 6.1 Caching (Redis)
-
-- **Cache-aside** — verifici cache-ul întâi, populezi după forward
-- **TTL per resursă** — posts: 60s, users: 300s
-- **Invalidare la write** — POST/PUT/PATCH/DELETE șterg cheia și listele
-- **Metrici** — hit ratio, hits, misses
-
-### 6.2 Load balancing
-
-- **Round-Robin** — thread-safe cu `AtomicInteger`
-- **Health check pasiv** — backend-urile moarte sunt scoase
-- **Failover** — retry la alt backend dacă primul eșuează
-
-### 6.3 Reziliență
-
-- **Timeout** — 2s connect, 3s read
-- **Retry cu backoff + jitter** — 3 încercări, 100ms → 2s, jitter aleatoriu
-- **Circuit Breaker** — CLOSED → OPEN (5 eșecuri) → HALF_OPEN (30s) → CLOSED
-- **Rate limiting** — token bucket, 100 req/min per IP
-- **Concurrency limiting** — semafor per backend, max 50 simultan
-- **Bulkhead pattern** — un backend lent nu blochează restul
-
-### 6.4 Sharding
-
-- **3 blocuri** — fiecare cu 2 DW-uri (primary + secondary) și 1 MongoDB replica set
-- **Hash-based sharding** — `hash(userId) % 3` decide blocul
-- **Broadcast** — GET global trimite la toate blocurile și agregă rezultatele
-- **Consistență eventuală** — fiecare bloc are propriul MongoDB
-
-### 6.5 Priority Queue
-
-- **3 niveluri** — HIGH, NORMAL, LOW
-- **FIFO în cadrul priorității** — `LinkedBlockingQueue`
-- **Aging** — LOW → NORMAL după 5s, NORMAL → HIGH după 10s (anti-starvation)
-- **Header `X-Priority`** — clientul controlează prioritatea
-
-### 6.6 Format Adapter (JSON ↔ XML)
-
-- **Detectare automată** — după `Content-Type` / `Accept`
-- **Cache canonic** — stochează JSON, convertește la ieșire
-- **DW nativ XML** — funcționează și direct (fără proxy)
-
-### 6.7 Sync Service (Pull/Push)
-
-- **Pull** — `GET /sync/updates?since=X` (incremental)
-- **Push** — webhook notifier la modificări
-- **Changelog** — colecție MongoDB cu toate modificările
-
-### 6.8 Metrici (p50/p95/p99)
-
-- **Histogramă de latențe** — bucket-uri de la 1ms la 30s
-- **Percentile** — global și per endpoint
-- **Per backend** — distribuția request-urilor
-- **Per status** — 200, 404, 429, 503
-
-### 6.9 UI Dashboard
-
-- **Backend-uri** — health, stare circuit, eșecuri, acțiuni
-- **Metrici** — p50/p95/p99, cache hit ratio, priority queue
-- **Grafic latență** — Chart.js în timp real
-- **Demo controls** — generate traffic, kill/restart backend, flush cache, test XML
-- **Refresh automat** — la 3 secunde
-
-### 6.10 UI Instagram
-
-- **Top bar** — dropdown useri, adaugă user, creează postare
-- **Feed** — toate postările (agregate din 3 blocuri)
-- **Like** — buton per postare
-- **Format** — JSON sau XML
-
----
-
-## 7. Demonstrații
-
-### Demo 1: Baseline (toate healthy)
+După deploy în Pages, creează un autor cu e-mail fictiv `@example.test`, publică o postare și deschide **Detalii**. Copiază ID-ul din răspunsul `POST /api/posts` în tabul Network, apoi verifică documentul în MongoDB de pe VM.
 
 ```bash
-curl -X POST http://localhost:8080/metrics/reset
-curl -X DELETE http://localhost:8080/cache/flush
-# Click "Generate 100 requests" în UI
-# → p50=10ms, p95=50ms, p99=500ms, error rate=0%
+POST_ID='ID-ul-copiat-din-răspuns'
+for shard in 1 2 3; do
+  "${compose[@]}" exec -T "mongo${shard}-primary" mongosh lab3 --quiet \
+    --eval "db.posts.findOne({_id: ObjectId('${POST_ID}')})"
+done
 ```
 
-### Demo 2: Degradare controlată (un DW oprit)
+Un singur bloc trebuie să returneze documentul cu textul și ID-ul autorului afișate în frontend. Configurațiile Compose și Caddy au fost validate local. Migrarea cloud și fluxul public rămân de executat pe o VM cu domeniu și acces de deploy.
+
+### Demo în GitHub Codespaces fără card
+
+Această variantă rulează aceleași servicii în cloud și folosește adresa HTTPS oferită de GitHub. Repo-ul trebuie să conțină fișierele Lab 4, inclusiv [configurația Codespaces](.devcontainer/devcontainer.json). Contul personal GitHub include o cotă de utilizare gratuită. API-ul este disponibil cât timp Codespace-ul rulează și există cotă. [Cota GitHub Codespaces](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces)
+
+1. În repo-ul care conține Lab 4, alege **Code → Codespaces → Create codespace**.
+2. În terminalul care se deschide, rulează comanda de mai jos, cu numele proprietarului repo-ului Pages în loc de `CONTUL_TAU`.
+
+   ```bash
+   bash scripts/start-codespaces.sh CONTUL_TAU
+   ```
+
+3. După mesajul **API pregătit**, în tabul **Ports** dă clic dreapta pe portul **8088**, apoi selectează **Port Visibility → Public**. Copiază adresa HTTPS din **Forwarded Address** și adaugă `/health` ca să testezi dintr-o fereastră privată a browserului. Răspunsul așteptat conține `"healthyBackends":6`. Caddy publică doar rutele de demo și health. MongoDB, Redis și celelalte porturi rămân în rețeaua Compose. [Porturi publice în Codespaces](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace)
+4. În setările repo-ului GitHub, selectează **GitHub Actions** ca sursă pentru Pages și setează variabila `API_BASE_URL` la adresa copiată, fără `/health`. Un push pe ramura implicită va publica frontendul după teste și build. Deschide pagina și verifică o postare cât timp Codespace-ul este pornit.
+
+Configurația a fost validată local. Prin Caddy, citirea feed-ului și preflight-ul CORS au răspuns cu HTTP 200, iar ruta de administrare a răspuns cu HTTP 404. Adresa publică va putea fi verificată după pornirea unui Codespace din repo-ul GitHub.
+
+## Bonus MCP
+
+Serverul separat `mcp-server/server.py` folosește SDK-ul oficial Python **`mcp==2.2.0`**. Clientul de demo este clasa **`mcp.Client`** din același SDK, într-un proces separat prin **stdio**, cu revizia de protocol **`2026-07-28`**. [Documentația SDK-ului](https://pypi.org/project/mcp/2.2.0/)
 
 ```bash
-docker compose stop dw-2
-# Click "Generate 20 requests"
-# → circuit dw-2 = OPEN, ceilalți preiau, error rate=0%
+python -m pip install -r mcp-server/requirements.txt
+python mcp-server/demo.py
+python mcp-server/demo.py --post-id ID_COPIAT_DIN_FRONTEND
 ```
 
-### Demo 3: Recuperare
+Demo-ul listează și compară toate tool-urile și schemele, face un GET valid și verifică respingerea unui apel de creare fără `userId`. Pentru a folosi API-ul izolat al testelor, adaugă `--demo-mcp` la comanda pentru integrare. Într-un client configurabil, folosește executabilul Python din mediul cu SDK instalat și calea absolută către `mcp-server/server.py` drept argument.
 
-```bash
-docker compose start dw-2
-sleep 30
-# → circuit dw-2 = CLOSED, p99 revine la normal
-```
+Țintele implicite sunt locale. Poți seta `MCP_PROXY_URL`, `MCP_DW_URL`, `MCP_DISCOVERY_URL` și `MCP_SYNC_URL`. Lab 3 acceptă apeluri locale fără autentificare. Dacă pui unul dintre servicii în spatele autentificării Bearer, configurează variabila `MCP_<SERVICIU>_TOKEN` în mediul procesului MCP. Tool-urile pentru înregistrarea unei instanțe sau abonarea unui webhook acceptă numai URL-uri aprobate de operator prin `MCP_APPROVED_TARGETS` (separate prin virgulă). Pentru update, like și delete prin Smart Proxy, transmite și `userId` ca să direcționezi operația la blocul autorului.
 
-### Demo 4: Rate limiting
+### Inventarul tool-urilor
 
-```bash
-for i in {1..150}; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/api/posts/test; done | sort | uniq -c
-# → 100 x 200, 50 x 429
-```
+Inventarul include perechile explicite metodă și rută din controllere, operațiile concrete prin gateway și endpointurile Actuator expuse. `/api/**` este regula de forward pentru rutele concrete listate sub `proxy`. Codul care definește și validează parametrii este în [routes.py](mcp-server/routes.py). Poți regenera tabelul cu `python mcp-server/demo.py --mapping`.
 
-### Demo 5: Sharding
+| Tool | Serviciu | Metodă | Rută |
+| --- | --- | --- | --- |
+| `proxy_create_post` | proxy | POST | `/api/posts` |
+| `proxy_list_posts` | proxy | GET | `/api/posts` |
+| `proxy_get_post` | proxy | GET | `/api/posts/{id}` |
+| `proxy_update_post` | proxy | PUT | `/api/posts/{id}` |
+| `proxy_like_post` | proxy | PATCH | `/api/posts/{id}/like` |
+| `proxy_delete_post` | proxy | DELETE | `/api/posts/{id}` |
+| `proxy_create_user` | proxy | POST | `/api/users` |
+| `proxy_list_users` | proxy | GET | `/api/users` |
+| `proxy_get_user` | proxy | GET | `/api/users/{id}` |
+| `proxy_health` | proxy | GET | `/health` |
+| `proxy_metrics` | proxy | GET | `/metrics` |
+| `proxy_reset_metrics` | proxy | POST | `/metrics/reset` |
+| `proxy_cache_stats` | proxy | GET | `/cache/stats` |
+| `proxy_flush_cache` | proxy | DELETE | `/cache/flush` |
+| `proxy_circuits` | proxy | GET | `/circuit/status` |
+| `proxy_priority` | proxy | GET | `/priority/status` |
+| `proxy_limits` | proxy | GET | `/limits/status` |
+| `proxy_backends` | proxy | GET | `/admin/backends` |
+| `proxy_open_circuit` | proxy | POST | `/admin/circuit/{backendId}/open` |
+| `proxy_close_circuit` | proxy | POST | `/admin/circuit/{backendId}/close` |
+| `proxy_refresh_backends` | proxy | POST | `/admin/refresh` |
+| `proxy_set_backend_delay` | proxy | POST | `/admin/slow/{backendId}` |
+| `proxy_reset_backend` | proxy | POST | `/admin/reset/{backendId}` |
+| `proxy_actuator_links` | proxy | GET | `/actuator` |
+| `proxy_actuator_health` | proxy | GET | `/actuator/health` |
+| `proxy_actuator_health_component` | proxy | GET | `/actuator/health/{path}` |
+| `proxy_actuator_info` | proxy | GET | `/actuator/info` |
+| `proxy_actuator_metrics` | proxy | GET | `/actuator/metrics` |
+| `proxy_actuator_metric` | proxy | GET | `/actuator/metrics/{requiredMetricName}` |
+| `dw_create_post` | dw | POST | `/api/posts` |
+| `dw_list_posts` | dw | GET | `/api/posts` |
+| `dw_get_post` | dw | GET | `/api/posts/{id}` |
+| `dw_update_post` | dw | PUT | `/api/posts/{id}` |
+| `dw_like_post` | dw | PATCH | `/api/posts/{id}/like` |
+| `dw_delete_post` | dw | DELETE | `/api/posts/{id}` |
+| `dw_create_user` | dw | POST | `/api/users` |
+| `dw_list_users` | dw | GET | `/api/users` |
+| `dw_get_user` | dw | GET | `/api/users/{id}` |
+| `dw_health` | dw | GET | `/health` |
+| `dw_ready` | dw | GET | `/ready` |
+| `dw_sync_updates` | dw | GET | `/sync/updates` |
+| `dw_sync_entity_updates` | dw | GET | `/sync/updates/{entityType}` |
+| `dw_sync_subscribe` | dw | POST | `/sync/subscribe` |
+| `dw_sync_unsubscribe` | dw | DELETE | `/sync/subscribe` |
+| `dw_sync_subscriber_count` | dw | GET | `/sync/subscribers/count` |
+| `dw_chaos_status` | dw | GET | `/chaos/status` |
+| `dw_chaos_set_delay` | dw | POST | `/chaos/slow` |
+| `dw_chaos_reset` | dw | POST | `/chaos/reset` |
+| `dw_actuator_links` | dw | GET | `/actuator` |
+| `dw_actuator_health` | dw | GET | `/actuator/health` |
+| `dw_actuator_health_component` | dw | GET | `/actuator/health/{path}` |
+| `dw_actuator_info` | dw | GET | `/actuator/info` |
+| `dw_actuator_metrics` | dw | GET | `/actuator/metrics` |
+| `dw_actuator_metric` | dw | GET | `/actuator/metrics/{requiredMetricName}` |
+| `discovery_health` | discovery | GET | `/health` |
+| `discovery_register` | discovery | POST | `/registry/register` |
+| `discovery_heartbeat` | discovery | POST | `/registry/heartbeat/{serviceName}/{instanceId}` |
+| `discovery_deregister` | discovery | DELETE | `/registry/{serviceName}/{instanceId}` |
+| `discovery_healthy_instances` | discovery | GET | `/registry/services/{serviceName}` |
+| `discovery_all_instances` | discovery | GET | `/registry/services/{serviceName}/all` |
+| `discovery_actuator_links` | discovery | GET | `/actuator` |
+| `discovery_actuator_health` | discovery | GET | `/actuator/health` |
+| `discovery_actuator_health_component` | discovery | GET | `/actuator/health/{path}` |
+| `discovery_actuator_info` | discovery | GET | `/actuator/info` |
+| `discovery_actuator_metrics` | discovery | GET | `/actuator/metrics` |
+| `discovery_actuator_metric` | discovery | GET | `/actuator/metrics/{requiredMetricName}` |
+| `sync_actuator_links` | sync | GET | `/actuator` |
+| `sync_actuator_health` | sync | GET | `/actuator/health` |
+| `sync_actuator_health_component` | sync | GET | `/actuator/health/{path}` |
 
-```bash
-curl -X POST http://localhost:8080/api/posts -H "Content-Type: application/json" -d '{"userId":"user-a","text":"Post A"}'
-curl -X POST http://localhost:8080/api/posts -H "Content-Type: application/json" -d '{"userId":"user-b","text":"Post B"}'
-curl -X POST http://localhost:8080/api/posts -H "Content-Type: application/json" -d '{"userId":"user-c","text":"Post C"}'
+## Scenariu de prezentare
 
-# Verifică distribuția
-docker exec lab3-mongo1-primary mongosh --eval "use lab3; db.posts.countDocuments()" --quiet
-docker exec lab3-mongo2-primary mongosh --eval "use lab3; db.posts.countDocuments()" --quiet
-docker exec lab3-mongo3-primary mongosh --eval "use lab3; db.posts.countDocuments()" --quiet
-```
-
-### Demo 6: XML
-
-```bash
-curl -H "Accept: application/xml" http://localhost:8080/api/posts/<id>
-# → <PostDto><id>...</id>...</PostDto>
-```
-
----
-
-## 8. Scripturi utile
-
-| Script | Descriere |
-| --- | --- |
-| `./scripts/init-shards.sh` | Inițializează 3 replica set-uri MongoDB |
-| `./scripts/start.sh` | Pornește tot sistemul (cu verificări) |
-| `./scripts/stop.sh` | Oprește tot (păstrează datele) |
-| `./scripts/reset.sh` | Reset complet (șterge volumele) |
-| `./scripts/test.sh` | Teste rapide (health, CRUD, metrici) |
-| `./scripts/cleanup.sh` | Curățenie Docker (eliberează spațiu) |
-
----
-
-## 9. Kubernetes (bonus)
-
-Manifestele sunt în `k8s/`. Pentru deploy:
-
-```bash
-# 1. Pornește Minikube
-minikube start --driver=docker --memory=6144 --cpus=4
-
-# 2. Build imagini în Minikube
-eval $(minikube docker-env)
-minikube image build -t lab3-dw:latest -f dw-service/Dockerfile .
-minikube image build -t lab3-proxy:latest -f smart-proxy/Dockerfile .
-minikube image build -t lab3-discovery:latest -f discovery-service/Dockerfile .
-minikube image build -t lab3-ui:latest -f ui/Dockerfile ./ui
-
-# 3. Deploy
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/mongo-shard1.yaml
-kubectl apply -f k8s/mongo-shard2.yaml
-kubectl apply -f k8s/mongo-shard3.yaml
-kubectl apply -f k8s/redis.yaml
-
-# 4. Inițializează replica set-uri
-kubectl exec -n lab3 mongo-shard1-primary-0 -- mongosh --eval 'rs.initiate({...})'
-# ... idem pentru shard2, shard3
-
-# 5. Deploy restul
-kubectl apply -f k8s/discovery.yaml
-kubectl apply -f k8s/dw.yaml
-kubectl apply -f k8s/smart-proxy.yaml
-kubectl apply -f k8s/sync-service.yaml
-kubectl apply -f k8s/ui.yaml
-
-# 6. Accesează
-kubectl port-forward -n lab3 svc/ui 3000:80
-```
-
-### Demonstrații Kubernetes
-
-- **Self-healing:** `kubectl delete pod -n lab3 <pod>` → Kubernetes îl recreează
-- **Scalare:** `kubectl scale deployment dw -n lab3 --replicas=5`
-- **Rolling update:** `kubectl set image deployment/dw dw=lab3-dw:v2 -n lab3`
-
----
-
-## 10. Trade-off-uri și concluzii
-
-| Trade-off | Alegere | De ce |
-| --- | --- | --- |
-| Consistență vs Disponibilitate | AP (eventual consistency) | Feed-ul social tolerează date vechi 60s |
-| Citire vs Scriere | Citiri rapide (cache + indexuri) | Raport 100:1 citiri:scrieri |
-| Latență vs Throughput | Throughput mare (queue + concurrency) | Mai mulți utilizatori simultan |
-| Complexitate vs Robustețe | Robustețe (circuit breaker, retry) | Sistemul supraviețuiește cu 2/3 backend-uri oprite |
-
-### Concluzii
-
-1. **Reziliența nu e opțională** — un backend lent poate bloca tot sistemul fără timeout + circuit breaker.
-2. **Cache-ul e esențial** — 96% hit ratio înseamnă că 96% din request-uri nu ating DB-ul.
-3. **Trade-off-urile sunt reale** — nu poți avea consistență + disponibilitate + latență mică simultan.
-4. **Măsurătorile contează** — fără p50/p95/p99, nu poți demonstra că sistemul funcționează.
-5. **Sharding-ul scalează** — dar adaugă complexitate (sincronizare, routing).
-
----
-
-## 11. Autor
-
-- **Nume:** [Numele tău]
-- **Grupa:** [Grupa]
-- **Laborator:** PAD — Laboratorul 3
-- **An:** 2025–2026
-
----
-
-## 12. Bibliografie
-
-- HTTP/1.1 (RFC 7230–7235) — <https://tools.ietf.org/html/rfc7231>
-- AWS Builders' Library — *Timeouts, Retries, Backoff with Jitter*
-- Martin Fowler — *Circuit Breaker*
-- MongoDB Replica Set — <https://docs.mongodb.com/manual/replication/>
-- Redis — <https://redis.io/documentation>
-- Spring Boot — <https://spring.io/projects/spring-boot>
-- Docker Compose — <https://docs.docker.com/compose/>
-- Kubernetes — <https://kubernetes.io/docs/>
-- CAP Theorem — <https://en.wikipedia.org/wiki/CAP_theorem>
+1. Deschide un PR cu aserțiunea schimbată și arată unitara eșuată și build-ul omis. Repară testul și arată numele și rezultatul celor cinci unitare și al celor cinci integrări.
+2. După merge, deschide rularea de pe `main` și arată graful **unit + integration → build → deploy**, apoi URL-ul din jobul Deploy.
+3. În Jurnal, creează un autor fictiv, publică o postare și deschide **Detalii**. Arată răspunsul HTTP și documentul din MongoDB.
+4. Rulează demo-ul MCP cu ID-ul acelei postări. Arată lista de tool-uri, HTTP 200 pentru `proxy_get_post` și eroarea de validare pentru `proxy_create_post` fără `userId`.
