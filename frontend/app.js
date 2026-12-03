@@ -95,6 +95,10 @@ function element(tag, text, className) {
   return node;
 }
 
+function likeCountText(count = 0) {
+  return count === 1 ? '1 apreciere' : `${count} aprecieri`;
+}
+
 function hasLikedPost(id) {
   if (likedPosts.has(id)) return true;
   try {
@@ -140,7 +144,7 @@ function renderLike(post, count) {
     updateButton();
     try {
       const updated = await request;
-      count.textContent = `${updated.likesCount} aprecieri`;
+      count.textContent = likeCountText(updated.likesCount);
     } catch (error) {
       const liked = hasLikedPost(post.id);
       status.textContent = liked
@@ -178,7 +182,7 @@ function renderPost(post, showDetails = true) {
     header.append(time);
   }
   const footer = element('div', '', 'post-footer');
-  const count = element('span', `${post.likesCount ?? 0} aprecieri`);
+  const count = element('span', likeCountText(post.likesCount ?? 0));
   count.setAttribute('aria-live', 'polite');
   footer.append(count);
   article.append(header, element('p', post.text ?? '', 'post-text'), footer);
