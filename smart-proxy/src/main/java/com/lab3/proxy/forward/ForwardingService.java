@@ -20,6 +20,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -36,10 +38,7 @@ public class ForwardingService {
                                                         boolean idempotent, String targetBackendId) {
         int maxAttempts = idempotent ? retryPolicy.getMaxAttempts() : 1;
 
-        // ===== BROADCAST pentru GET /api/users =====
-        if ("GET".equalsIgnoreCase(method) && path.startsWith("/api/users") && targetBackendId == null) {
-            return broadcastToAllBlocs(method, path, body, headers, instances);
-        }
+        String route = path.split("\\?", 2)[0];
 
         // Target shard specific
         if (targetBackendId != null) {
@@ -53,8 +52,8 @@ public class ForwardingService {
             return forwardToBackends(method, path, body, headers, candidate, maxAttempts);
         }
 
-        if ("GET".equalsIgnoreCase(method) && path.matches("/api/posts/[^/]+")) {
-            return findPostAcrossBlocs(path, body, headers, instances, maxAttempts);
+        if ("GET".equalsIgnoreCase(method) && route.matches("/api/(posts|users)/[^/]+")) {
+            return findItemAcrossBlocs(path, body, headers, instances, maxAttempts);
         }
 
         // Broadcast pentru GET fără userId (feed global)
@@ -66,7 +65,7 @@ public class ForwardingService {
         return forwardToBackends(method, path, body, headers, instances, maxAttempts);
     }
 
-    private ResponseEntity<byte[]> findPostAcrossBlocs(String path, byte[] body, HttpHeaders headers,
+    private ResponseEntity<byte[]> findItemAcrossBlocs(String path, byte[] body, HttpHeaders headers,
                                                        List<DwInstance> instances, int maxAttempts) {
         List<CompletableFuture<ResponseEntity<byte[]>>> lookups = IntStream.rangeClosed(1, ShardRouter.SHARD_COUNT)
                 .mapToObj(Integer::toString)
@@ -138,14 +137,12 @@ public class ForwardingService {
         }
 
         // Concatenează JSON arrays: [a,b] + [c,d] → [a,b,c,d]
-        if (results.isEmpty()) {
-            return ResponseEntity.ok("[]".getBytes());
-        }
+        if (results.isEmpty()) return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
 
         StringBuilder merged = new StringBuilder("[");
         boolean first = true;
         for (byte[] result : results) {
-            String json = new String(result).trim();
+            String json = new String(result, UTF_8).trim();
             if (json.startsWith("[") && json.endsWith("]")) {
                 String inner = json.substring(1, json.length() - 1).trim();
                 if (!inner.isEmpty()) {
@@ -159,7 +156,7 @@ public class ForwardingService {
 
         return ResponseEntity.ok()
                 .header("Content-Type", "application/json")
-                .body(merged.toString().getBytes());
+                .body(merged.toString().getBytes(UTF_8));
     }
 
     private ResponseEntity<byte[]> forwardToBackends(String method, String path, byte[] body,

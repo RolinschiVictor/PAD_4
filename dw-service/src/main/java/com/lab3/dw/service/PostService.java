@@ -5,7 +5,6 @@ import com.lab3.dw.model.ChangelogEntry;
 import com.lab3.dw.model.Post;
 import com.lab3.dw.repository.PostRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
@@ -50,7 +49,7 @@ public class PostService {
     }
 
     public List<PostDto> getAll(int page, int size) {
-        return postRepository.findAll()
+        return postRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
                 .stream()
                 .skip((long) page * size)
                 .limit(size)

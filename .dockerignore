@@ -4,6 +4,11 @@
 **/node_modules/
 .git/
 .gitignore
+.env*
+.venv/
+**/__pycache__/
 *.md
 tests/
 ui/
+frontend/
+mcp-server/

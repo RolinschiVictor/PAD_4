@@ -1,0 +1,30 @@
+{$API_DOMAIN} {
+	@collections {
+		method GET POST OPTIONS
+		path /api/users /api/posts
+	}
+	@post {
+		method GET OPTIONS
+		path_regexp ^/api/posts/[a-f0-9]{24}$
+	}
+	@health {
+		method GET
+		path /health
+	}
+
+	handle @collections {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy smart-proxy:8080
+	}
+	handle @post {
+		reverse_proxy smart-proxy:8080
+	}
+	handle @health {
+		reverse_proxy smart-proxy:8080
+	}
+	handle {
+		respond 404
+	}
+}

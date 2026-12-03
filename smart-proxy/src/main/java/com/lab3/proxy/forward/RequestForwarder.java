@@ -13,6 +13,8 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
+import java.net.URI;
+
 @Slf4j
 @Component
 public class RequestForwarder {
@@ -59,7 +61,7 @@ public class RequestForwarder {
 
         try {
             return restTemplate.exchange(
-                    targetUrl,
+                    URI.create(targetUrl),
                     HttpMethod.valueOf(method),
                     request,
                     byte[].class);

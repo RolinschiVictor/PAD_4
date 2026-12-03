@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>Jurnal · PAD Lab 4</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <span class="brand"><span aria-hidden="true">J</span> Jurnal</span>
+      <span class="lab">PAD / LAB 4</span>
+    </div>
+  </header>
+  <main class="frame">
+    <div class="intro">
+      <h1>Jurnal de postări</h1>
+      <p>Alege sau creează un autor, publică o postare și verifică apariția ei în feed.</p>
+    </div>
+    <div class="layout">
+      <aside aria-label="Scrie o postare">
+        <section class="panel">
+          <h2>Postare nouă</h2>
+          <form id="post-form">
+            <label for="author">Autor</label>
+            <select id="author" name="author" required disabled>
+              <option value="">Se încarcă autorii…</option>
+            </select>
+            <p class="feedback" id="authors-status" role="status" hidden></p>
+            <label for="post-text">Mesaj</label>
+            <textarea id="post-text" name="text" rows="5" maxlength="500" required placeholder="Ce vrei să publici?"></textarea>
+            <button id="publish" disabled>Publică postarea</button>
+            <p class="feedback" id="post-status" role="status" hidden></p>
+          </form>
+        </section>
+        <details class="panel">
+          <summary>Adaugă un autor</summary>
+          <form id="author-form">
+            <label for="username">Nume</label>
+            <input id="username" name="username" maxlength="60" required autocomplete="off">
+            <label for="email">E-mail</label>
+            <input id="email" name="email" type="email" maxlength="100" required autocomplete="off" placeholder="autor@example.test">
+            <button class="secondary">Creează autorul</button>
+            <p class="feedback" id="author-status" role="status" hidden></p>
+          </form>
+        </details>
+      </aside>
+      <section class="feed" aria-labelledby="feed-title">
+        <div class="feed-toolbar">
+          <h2 id="feed-title">Feed</h2>
+          <div class="feed-actions">
+            <label for="filter" class="sr-only">Filtrează după autor</label>
+            <select id="filter"><option value="">Toți autorii</option></select>
+            <button class="secondary" id="refresh" type="button">Reîncarcă</button>
+          </div>
+        </div>
+        <p class="feedback feed-status" id="feed-status" role="status">Se încarcă postările…</p>
+        <div id="posts" aria-busy="true"></div>
+      </section>
+    </div>
+  </main>
+  <dialog id="post-detail" aria-labelledby="detail-title">
+    <form method="dialog"><button class="secondary" aria-label="Închide detaliile">Închide</button></form>
+    <h2 id="detail-title">Detaliile postării</h2>
+    <p class="feedback" id="detail-status" role="status"></p>
+    <div id="detail-content"></div>
+  </dialog>
+</body>
+</html>

@@ -97,7 +97,7 @@ services:
       INSTANCE_ID: dw-1
       BLOC_ID: "1"
       ROLE: "primary"
-      MONGO_URI: "mongodb://mongo1-primary:27017,mongo1-secondary:27017/lab3?replicaSet=rs1&readPreference=secondaryPreferred"
+      MONGO_URI: "${MONGO_URI_SHARD_1:-mongodb://mongo1-primary:27017,mongo1-secondary:27017/lab3?replicaSet=rs1&readPreference=secondaryPreferred}"
       DISCOVERY_URL: "http://discovery:8761"
     ports:
       - "8081:8081"
@@ -117,7 +117,7 @@ services:
       INSTANCE_ID: dw-2
       BLOC_ID: "1"
       ROLE: "secondary"
-      MONGO_URI: "mongodb://mongo1-primary:27017,mongo1-secondary:27017/lab3?replicaSet=rs1&readPreference=secondaryPreferred"
+      MONGO_URI: "${MONGO_URI_SHARD_1:-mongodb://mongo1-primary:27017,mongo1-secondary:27017/lab3?replicaSet=rs1&readPreference=secondaryPreferred}"
       DISCOVERY_URL: "http://discovery:8761"
     ports:
       - "8082:8082"
@@ -135,7 +135,7 @@ services:
       INSTANCE_ID: dw-3
       BLOC_ID: "2"
       ROLE: "primary"
-      MONGO_URI: "mongodb://mongo2-primary:27017,mongo2-secondary:27017/lab3?replicaSet=rs2&readPreference=secondaryPreferred"
+      MONGO_URI: "${MONGO_URI_SHARD_2:-mongodb://mongo2-primary:27017,mongo2-secondary:27017/lab3?replicaSet=rs2&readPreference=secondaryPreferred}"
       DISCOVERY_URL: "http://discovery:8761"
     ports:
       - "8083:8083"
@@ -152,7 +152,7 @@ services:
       INSTANCE_ID: dw-4
       BLOC_ID: "2"
       ROLE: "secondary"
-      MONGO_URI: "mongodb://mongo2-primary:27017,mongo2-secondary:27017/lab3?replicaSet=rs2&readPreference=secondaryPreferred"
+      MONGO_URI: "${MONGO_URI_SHARD_2:-mongodb://mongo2-primary:27017,mongo2-secondary:27017/lab3?replicaSet=rs2&readPreference=secondaryPreferred}"
       DISCOVERY_URL: "http://discovery:8761"
     ports:
       - "8084:8084"
@@ -170,7 +170,7 @@ services:
       INSTANCE_ID: dw-5
       BLOC_ID: "3"
       ROLE: "primary"
-      MONGO_URI: "mongodb://mongo3-primary:27017,mongo3-secondary:27017/lab3?replicaSet=rs3&readPreference=secondaryPreferred"
+      MONGO_URI: "${MONGO_URI_SHARD_3:-mongodb://mongo3-primary:27017,mongo3-secondary:27017/lab3?replicaSet=rs3&readPreference=secondaryPreferred}"
       DISCOVERY_URL: "http://discovery:8761"
     ports:
       - "8085:8085"
@@ -187,7 +187,7 @@ services:
       INSTANCE_ID: dw-6
       BLOC_ID: "3"
       ROLE: "secondary"
-      MONGO_URI: "mongodb://mongo3-primary:27017,mongo3-secondary:27017/lab3?replicaSet=rs3&readPreference=secondaryPreferred"
+      MONGO_URI: "${MONGO_URI_SHARD_3:-mongodb://mongo3-primary:27017,mongo3-secondary:27017/lab3?replicaSet=rs3&readPreference=secondaryPreferred}"
       DISCOVERY_URL: "http://discovery:8761"
     ports:
       - "8086:8086"
@@ -216,6 +216,7 @@ services:
       DISCOVERY_URL: "http://discovery:8761"
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      LAB4_CORS_ORIGIN: "${LAB4_CORS_ORIGIN:-http://localhost:4173}"
     ports:
       - "8080:8080"
     depends_on:
@@ -223,6 +224,18 @@ services:
         condition: service_started
       redis:
         condition: service_healthy
+
+  # ===== SYNC =====
+  sync-service:
+    build:
+      context: .
+      dockerfile: sync-service/Dockerfile
+    environment:
+      DW_URL: http://dw-1:8081
+    ports:
+      - "8090:8090"
+    depends_on:
+      - dw-1
 
   # ===== UI =====
   ui:
