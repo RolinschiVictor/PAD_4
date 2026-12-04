@@ -265,7 +265,8 @@ def run(args, logs):
         WorkflowTests.discovery = discovery
         WorkflowTests.dw_ports = dw_ports
         WorkflowTests.databases = [mongo[name] for name in database_names]
-        suite = unittest.defaultTestLoader.loadTestsFromTestCase(WorkflowTests)
+        suite = (unittest.TestSuite([WorkflowTests(args.test)]) if args.test
+                 else unittest.defaultTestLoader.loadTestsFromTestCase(WorkflowTests))
         passed = unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
         if passed and args.demo_mcp:
             env = {**os.environ, "PYTHONIOENCODING": "utf-8",
@@ -281,6 +282,8 @@ def main():
     parser.add_argument("--java", default="java")
     parser.add_argument("--mongod", help="Path to a local MongoDB executable")
     parser.add_argument("--redis-server", help="Path to a local Redis executable")
+    parser.add_argument("--test", choices=unittest.defaultTestLoader.getTestCaseNames(WorkflowTests),
+                        help="Run one HTTP integration test.")
     parser.add_argument("--demo-mcp", action="store_true", help="Run the MCP demo before tearing down the test API")
     args = parser.parse_args()
     if bool(args.mongod) != bool(args.redis_server):

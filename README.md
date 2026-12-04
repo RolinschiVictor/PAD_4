@@ -64,6 +64,17 @@ Scriptul pornește Discovery, Smart Proxy și trei instanțe DW reale. Foloseșt
 
 Dacă ai executabilele native MongoDB 7 și Redis 7, poți înlocui containerele temporare cu `python tests/integration.py --mongod /cale/mongod --redis-server /cale/redis-server`. Această variantă pornește instanțe noi pe loopback. Poți seta executabilul JDK explicit cu `--java`.
 
+### Rulează un singur test
+
+În GitHub, deschide **Actions → Rulează un test PAD 4 → Run workflow**, alege un test din listă și apasă **Run workflow**. Deschide rularea și jobul **Testul ales** pentru rezultat. Workflow-ul rulează doar testul selectat. Serverele de integrare folosesc o bază temporară.
+
+Cu dependențele locale instalate și serviciile Java construite, poți selecta același test din terminal.
+
+```bash
+python tests/unit.py --test routesNewPostToTheAuthorsBloc
+python tests/integration.py --test test_reads_and_likes_a_post_by_id_and_checks_for_missing_posts
+```
+
 ### Verificare locală
 
 Au trecut cele 5 unitare Lab 4, cele 14 cazuri moștenite și cele 5 integrări cu MongoDB 7 și Redis 7 portabile. În Chrome s-a verificat build-ul la `/laboratoare_PAD_3/`, inclusiv fluxul autor → postare → detalii, documentul persistat în MongoDB, stările de încărcare, feed gol și mesajul HTTP 503 simulat. Clientul MCP a listat 69 de tool-uri, a citit feed-ul cu HTTP 200 și a respins apelul lipsit de `userId`.

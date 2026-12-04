@@ -1,0 +1,53 @@
+name: Rulează un test PAD 4
+run-name: 'Test manual · ${{ inputs.test }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Testul pe care vrei să îl rulezi
+        required: true
+        type: choice
+        options:
+          - routesNewPostToTheAuthorsBloc
+          - decodesTheQueryBeforeSelectingTheBloc
+          - decodesEscapedJsonCharactersInTheAuthorId
+          - leavesInvalidAuthorInputsUnscoped
+          - minimumIntegerHashStillProducesAValidBloc
+          - test_creates_author_and_refreshes_the_users_list
+          - test_rejects_incomplete_author_without_writing_to_mongodb
+          - test_publishes_post_on_the_expected_shard_and_records_changelog
+          - test_filters_posts_by_author_and_preserves_pagination
+          - test_reads_and_likes_a_post_by_id_and_checks_for_missing_posts
+
+permissions:
+  contents: read
+
+jobs:
+  selected-test:
+    name: Testul ales
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TEST_NAME: ${{ inputs.test }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Rulează testul unitar ales
+        if: ${{ !startsWith(inputs.test, 'test_') }}
+        run: python tests/unit.py --test "$TEST_NAME"
+      - name: Pregătește serviciile de test
+        if: startsWith(inputs.test, 'test_')
+        run: |
+          python -m pip install -r tests/requirements.txt
+          mvn -B -ntp package -DskipTests
+      - name: Rulează testul de integrare ales
+        if: startsWith(inputs.test, 'test_')
+        run: python tests/integration.py --test "$TEST_NAME"
