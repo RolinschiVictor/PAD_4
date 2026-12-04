@@ -158,6 +158,13 @@ python mcp-server/demo.py --post-id ID_COPIAT_DIN_FRONTEND
 
 Demo-ul listează și compară toate tool-urile și schemele, face un GET valid și verifică respingerea unui apel de creare fără `userId`. Pentru a folosi API-ul izolat al testelor, adaugă `--demo-mcp` la comanda pentru integrare. Într-un client configurabil, folosește executabilul Python din mediul cu SDK instalat și calea absolută către `mcp-server/server.py` drept argument.
 
+În terminalul Codespace poți apela direct un tool de la Smart Proxy prin clientul MCP din Docker. Adaugă parametrii ca obiect JSON după numele tool-ului.
+
+```bash
+bash scripts/mcp-call.sh proxy_health
+bash scripts/mcp-call.sh proxy_list_posts '{"size":3}'
+```
+
 Țintele implicite sunt locale. Poți seta `MCP_PROXY_URL`, `MCP_DW_URL`, `MCP_DISCOVERY_URL` și `MCP_SYNC_URL`. Lab 3 acceptă apeluri locale fără autentificare. Dacă pui unul dintre servicii în spatele autentificării Bearer, configurează variabila `MCP_<SERVICIU>_TOKEN` în mediul procesului MCP. Tool-urile pentru înregistrarea unei instanțe sau abonarea unui webhook acceptă numai URL-uri aprobate de operator prin `MCP_APPROVED_TARGETS` (separate prin virgulă). Pentru update, like și delete prin Smart Proxy, transmite și `userId` ca să direcționezi operația la blocul autorului.
 
 ### Inventarul tool-urilor
